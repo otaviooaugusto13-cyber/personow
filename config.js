@@ -94,8 +94,8 @@ const mesmaOrigem = typeof location !== "undefined" && /^(([\w-]+\.)*onrender\.c
 export const FUNCTIONS_BASE = mesmaOrigem ? location.origin : URL_RENDER;
 
 // ---- Cadastro de cartão (produção) ---------------------------
-// Chave PÚBLICA da aplicação no Mercado Pago (Credenciais de produção → Public Key). Pode ficar no código.
-// Sem ela, só o cartão de teste (modo sandbox) funciona. No servidor também é preciso MP_ACCESS_TOKEN.
+// Preferencial: defina MP_PUBLIC_KEY no Render — o app busca em GET /config/mp. Deixe vazio aqui.
+// (Só preencha como fallback. Nunca coloque o ACCESS TOKEN neste arquivo: ele é secreto e fica só no servidor.)
 export const MP_PUBLIC_KEY = "";
 
 // ---- Emuladores locais do Firebase (só para testes; ver DEPLOY-RENDER.md) ----
