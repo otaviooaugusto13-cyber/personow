@@ -41,7 +41,11 @@ module.exports = (app, x) => {
     } else {
       if (!x.MP_ACCESS_TOKEN) throw new Falha(500, "Cadastro de cartão não configurado no servidor.", "mp-nao-configurado");
       const token = V.texto(b.cardToken, "token do cartão", { min: 8, max: 200 });
-      const email = u.email || `${u.uid}@personow.app`;
+      // Credenciais de TESTE do Mercado Pago só aceitam e-mail de usuário de teste (erro 225 "Invalid test user email").
+      // Para testar, defina MP_EMAIL_COMPRADOR_TESTE no Render com o e-mail do Comprador de teste. REMOVA em produção.
+      const emailTeste = (process.env.MP_EMAIL_COMPRADOR_TESTE || "").trim();
+      if (emailTeste) console.warn("⚠️  MP_EMAIL_COMPRADOR_TESTE ativo: cartões ficam no cliente de teste. Remova em produção.");
+      const email = emailTeste || u.email || `${u.uid}@personow.app`;
       const busca = await x.mp(`/v1/customers/search?email=${encodeURIComponent(email)}`);
       const clienteId = busca.results?.[0]?.id || (await x.mp("/v1/customers", { method: "POST", body: JSON.stringify({ email }) })).id;
       const c = await x.mp(`/v1/customers/${clienteId}/cards`, { method: "POST", body: JSON.stringify({ token }) });
