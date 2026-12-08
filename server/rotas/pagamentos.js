@@ -1,4 +1,4 @@
-// Pagamentos: todo valor entra na conta Mercado Pago da PLATAFORMA; a divisão (R$ 150 personal / R$ 50 comissão)
+// Pagamentos: todo valor entra na conta Mercado Pago da PLATAFORMA; a divisão (padrão R$ 75 personal / R$ 25 comissão, editável em configuracoes/taxas)
 // é lançada no ledger interno no mesmo instante em que o pagamento é confirmado (mesma transação).
 const crypto = require("crypto");
 
