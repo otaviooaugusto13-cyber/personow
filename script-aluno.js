@@ -12,7 +12,7 @@ import { pintarRecado } from "./recado.js";
 import { iniciarSuporte, pararSuporte } from "./suporte.js";
 import "./presenca.js";                       // contador de usuários online (painel de TI)
 import { ativarPush, desativarPush } from "./push.js";
-import { WHATSAPP_SUPORTE, MP_PUBLIC_KEY } from "./config.js";
+import { WHATSAPP_SUPORTE, MP_PUBLIC_KEY, FUNCTIONS_BASE } from "./config.js";
 import { iniciarTaxas } from "./taxas.js";
 import { brl, calcularPreco, calcularAula, visaoAluno, validarAula, minutosEntre, esc, TAXAS, fmtData, fmtDataHora, hojeLocal, mascaraDoc, mascaraTelefone, docValido, soDigitos, estaPago, valorCentavos, MODALIDADES, textoTermos } from "./core.js";
 import { iniciarMapa } from "./mapa-aluno.js";
@@ -425,9 +425,16 @@ function renderCartao() {
 $("k-num").addEventListener("input", (e) => { e.target.value = soDigitos(e.target.value).slice(0, 19).replace(/(\d{4})(?=\d)/g, "$1 "); });
 $("k-val").addEventListener("input", (e) => { const d = soDigitos(e.target.value).slice(0, 4); e.target.value = d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d; });
 $("k-cvv").addEventListener("input", (e) => { e.target.value = soDigitos(e.target.value).slice(0, 4); });
-let mpSdk = null;
+let mpSdk = null, mpChave = MP_PUBLIC_KEY;
+/** A Public Key vem do servidor (variável MP_PUBLIC_KEY no Render), para trocar teste/produção sem mexer no código. */
+async function chavePublicaMP() {
+    if (mpChave) return mpChave;
+    try { const r = await fetch(`${FUNCTIONS_BASE}/config/mp`, { credentials: "omit" }); if (r.ok) mpChave = (await r.json()).publicKey || ""; } catch { /* sem rede: cai no erro abaixo */ }
+    return mpChave;
+}
 async function tokenDoCartao(c) {
-    if (!MP_PUBLIC_KEY) throw Object.assign(new Error("O cadastro de cartão ainda não foi habilitado (falta MP_PUBLIC_KEY em config.js)."), { code: "sem-public-key" });
+    const MP_PUBLIC_KEY = await chavePublicaMP();
+    if (!MP_PUBLIC_KEY) throw Object.assign(new Error("O cadastro de cartão ainda não foi habilitado (falta MP_PUBLIC_KEY no Render)."), { code: "sem-public-key" });
     if (!window.MercadoPago) await new Promise((ok2, err2) => { const sc = document.createElement("script"); sc.src = "https://sdk.mercadopago.com/js/v2"; sc.onload = ok2; sc.onerror = () => err2(Object.assign(new Error("Não foi possível carregar o Mercado Pago."), { code: "sdk" })); document.head.appendChild(sc); });
     mpSdk = mpSdk || new window.MercadoPago(MP_PUBLIC_KEY, { locale: "pt-BR" });
     const doc = soDigitos(perfil.documento || "");
