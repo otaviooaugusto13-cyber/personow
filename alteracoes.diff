@@ -1,0 +1,175 @@
+diff -ruN -x node_modules orig/admin.js p/personow-main/admin.js
+--- orig/admin.js	2026-12-08 03:38:11.872445614 +0000
++++ p/personow-main/admin.js	2026-12-08 03:38:11.928490400 +0000
+@@ -680,7 +680,7 @@
+ const htmlAlerta = (x) => `<div class="ax-alert ${x.n}"><span>${x.n === "e" ? "⛔" : x.n === "w" ? "⚠️" : "ℹ️"}</span><div><strong>${esc(x.t)}</strong><br><span class="ax-sm ax-mut">${esc(x.d)}</span></div></div>`;
+ function renderAlertas() { const a = alertas(); $("a-lista").innerHTML = a.length ? a.slice(0, 60).map(htmlAlerta).join("") + (a.length > 60 ? `<p class="ax-xs ax-mut">+ ${a.length - 60} alerta(s) não exibidos.</p>` : "") : '<p class="ax-mut ax-sm">Nenhum alerta no momento.</p>'; }
+ $("a-conc").addEventListener("click", seguro(async () => { const r = await conciliar(false); renderAlertas(); toast(r.ok ? "Conciliação sem divergências." : "Há divergências financeiras.", r.ok ? "ok" : "err"); }));
+-const ROT = { "admin.exportar": "Exportou relatório", "admin.personal.ver_ficha": "Abriu ficha de cadastro", "admin.personal.status": "Mudou status de cadastro", "admin.sessoes.revogar": "Derrubou sessões", "admin.treinamento.criar": "Criou módulo de treinamento", "admin.treinamento.editar": "Editou módulo de treinamento", "admin.pagamento.estornar": "Estornou pagamento", "admin.saques.listar_com_pix": "Consultou saques (com Pix)", "admin.saque.pagar": "Pagou saque", "admin.saque.rejeitar": "Rejeitou saque", "admin.conciliacao": "Rodou conciliação", "admin.liberar_saldos": "Liberou saldos", "admin.aviso.salvar": "Salvou aviso global", "carteira.saque.solicitar": "Personal pediu saque", "perfil.pix.alterar": "Personal trocou chave Pix", "perfil.privado.atualizar": "Personal atualizou dados", "admin.suporte.ver_perfil": "Abriu perfil no atendimento", "admin.suporte.responder": "Respondeu no suporte", "admin.recado.enviar": "Enviou recado" };
++const ROT = { "admin.exportar": "Exportou relatório", "admin.personal.ver_ficha": "Abriu ficha de cadastro", "admin.personal.status": "Mudou status de cadastro", "admin.sessoes.revogar": "Derrubou sessões", "admin.treinamento.criar": "Criou módulo de treinamento", "admin.treinamento.editar": "Editou módulo de treinamento", "admin.pagamento.estornar": "Estornou pagamento", "admin.saques.listar_com_pix": "Consultou saques (com Pix)", "admin.saque.pagar": "Pagou saque", "admin.saque.rejeitar": "Rejeitou saque", "admin.conciliacao": "Rodou conciliação", "admin.mp.status": "Testou credencial do Mercado Pago", "admin.liberar_saldos": "Liberou saldos", "admin.aviso.salvar": "Salvou aviso global", "carteira.saque.solicitar": "Personal pediu saque", "perfil.pix.alterar": "Personal trocou chave Pix", "perfil.privado.atualizar": "Personal atualizou dados", "admin.suporte.ver_perfil": "Abriu perfil no atendimento", "admin.suporte.responder": "Respondeu no suporte", "admin.recado.enviar": "Enviou recado" };
+ const catAud = (a = "") => (a.startsWith("admin.exportar") ? "exp" : /pagamento|saque|conciliacao|liberar|carteira/.test(a) ? "fin" : a.startsWith("admin.treinamento") ? "trei" : a.startsWith("admin.aviso") ? "cfg" : /personal|sessoes|perfil/.test(a) ? "cad" : "");
+ const detalhes = (d) => { const t = Object.entries(d || {}).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(" · "); return t.length > 140 ? t.slice(0, 140) + "…" : t; };
+ const listaAud = () => { const q = $("a-busca").value.trim().toLowerCase(), c = S.catAud || ""; return S.aud.filter((a) => (!c || catAud(a.acao) === c) && buscaOk([a.acao, ROT[a.acao], a.alvo, a.uid, a.papel, a.ip], q)); };
+@@ -825,10 +825,16 @@
+ 
+ const dl = (pares) => pares.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("");
+ function carregarConfig() {
+-    $("c-integ").innerHTML = dl([["Mercado Pago", "MP_ACCESS_TOKEN · MP_WEBHOOK_SECRET"], ["Firebase Admin", "FIREBASE_SERVICE_ACCOUNT"], ["Criptografia de dados", "chaves de gerar-chaves.js"], ["Cron de liberação", "CRON_SECRET → POST /interno/liberar"]]);
++    $("c-integ").innerHTML = dl([["Mercado Pago", "MP_ACCESS_TOKEN · MP_PUBLIC_KEY · MP_WEBHOOK_SECRET"], ["Firebase Admin", "FIREBASE_SERVICE_ACCOUNT"], ["Criptografia de dados", "chaves de gerar-chaves.js"], ["Cron de liberação", "CRON_SECRET → POST /interno/liberar"]]);
+     return Promise.all([carregarTaxas(), carregarAviso()]);
+ }
+-$("c-testar-mp").addEventListener("click", seguro(async () => { const r = await conciliar(true); toast(r.ok ? "Mercado Pago respondeu e tudo confere." : "Conciliação com divergências — veja Financeiro.", r.ok ? "ok" : "err"); }));
++$("c-testar-mp").addEventListener("click", seguro(async () => {
++    const s = await consultar("admin/mp/status");
++    const falta = [!s.conta && `Access Token recusado (${s.erro || "sem resposta"})`, s.publicKey === "ausente" && "MP_PUBLIC_KEY ausente", !s.parCoerente && "Public Key e Access Token de modos diferentes", !s.webhookSecret && "MP_WEBHOOK_SECRET ausente", !s.appUrlOk && "APP_URL inválida"].filter(Boolean);
++    if (falta.length) return toast(`Mercado Pago: ${falta.join(" · ")}`, "err");
++    const r = await conciliar(true);
++    toast(r.ok ? `Credencial OK (conta ${s.conta.id}${s.conta.usuarioDeTeste ? ", usuário de teste" : ""}) e conciliação sem divergências.` : "Credencial OK, mas a conciliação tem divergências — veja Financeiro.", r.ok ? "ok" : "err");
++}));
+ async function carregarAviso() {
+     const a = await consultar("admin/aviso");
+     $("c-av-txt").value = a.texto || ""; $("c-av-nivel").value = a.nivel || "info"; $("c-av-on").checked = !!a.ativo;
+diff -ruN -x node_modules orig/config.js p/personow-main/config.js
+--- orig/config.js	2026-12-08 03:38:11.872531691 +0000
++++ p/personow-main/config.js	2026-12-08 03:38:11.927089326 +0000
+@@ -94,8 +94,8 @@
+ export const FUNCTIONS_BASE = mesmaOrigem ? location.origin : URL_RENDER;
+ 
+ // ---- Cadastro de cartão (produção) ---------------------------
+-// Chave PÚBLICA da aplicação no Mercado Pago (Credenciais de produção → Public Key). Pode ficar no código.
+-// Sem ela, só o cartão de teste (modo sandbox) funciona. No servidor também é preciso MP_ACCESS_TOKEN.
++// Preferencial: defina MP_PUBLIC_KEY no Render — o app busca em GET /config/mp. Deixe vazio aqui.
++// (Só preencha como fallback. Nunca coloque o ACCESS TOKEN neste arquivo: ele é secreto e fica só no servidor.)
+ export const MP_PUBLIC_KEY = "";
+ 
+ // ---- Emuladores locais do Firebase (só para testes; ver DEPLOY-RENDER.md) ----
+diff -ruN -x node_modules orig/render.yaml p/personow-main/render.yaml
+--- orig/render.yaml	2026-12-08 03:38:11.873758245 +0000
++++ p/personow-main/render.yaml	2026-12-08 03:38:11.928794819 +0000
+@@ -29,7 +29,9 @@
+         sync: false
+       - key: MP_ACCESS_TOKEN         # conta Mercado Pago da PLATAFORMA (todo pagamento entra aqui)
+         sync: false
+-      - key: MP_WEBHOOK_SECRET
++      - key: MP_WEBHOOK_SECRET       # "assinatura secreta" da tela Webhooks da MESMA aplicação
++        sync: false
++      - key: MP_PUBLIC_KEY           # chave PÚBLICA (APP_USR-xxxxxxxx-xxxx-…); o app busca em GET /config/mp
+         sync: false
+       - key: DATA_ENCRYPTION_KEYS    # npm run gerar-chaves
+         sync: false
+diff -ruN -x node_modules orig/script-aluno.js p/personow-main/script-aluno.js
+--- orig/script-aluno.js	2026-12-08 03:38:11.873805258 +0000
++++ p/personow-main/script-aluno.js	2026-12-08 03:38:11.926909378 +0000
+@@ -12,7 +12,7 @@
+ import { iniciarSuporte, pararSuporte } from "./suporte.js";
+ import "./presenca.js";                       // contador de usuários online (painel de TI)
+ import { ativarPush, desativarPush } from "./push.js";
+-import { WHATSAPP_SUPORTE, MP_PUBLIC_KEY } from "./config.js";
++import { WHATSAPP_SUPORTE, MP_PUBLIC_KEY, FUNCTIONS_BASE } from "./config.js";
+ import { iniciarTaxas } from "./taxas.js";
+ import { brl, calcularPreco, calcularAula, visaoAluno, validarAula, minutosEntre, esc, TAXAS, fmtData, fmtDataHora, hojeLocal, mascaraDoc, mascaraTelefone, docValido, soDigitos, estaPago, valorCentavos, MODALIDADES, textoTermos } from "./core.js";
+ import { iniciarMapa } from "./mapa-aluno.js";
+@@ -425,9 +425,16 @@
+ $("k-num").addEventListener("input", (e) => { e.target.value = soDigitos(e.target.value).slice(0, 19).replace(/(\d{4})(?=\d)/g, "$1 "); });
+ $("k-val").addEventListener("input", (e) => { const d = soDigitos(e.target.value).slice(0, 4); e.target.value = d.length > 2 ? `${d.slice(0, 2)}/${d.slice(2)}` : d; });
+ $("k-cvv").addEventListener("input", (e) => { e.target.value = soDigitos(e.target.value).slice(0, 4); });
+-let mpSdk = null;
++let mpSdk = null, mpChave = MP_PUBLIC_KEY;
++/** A Public Key vem do servidor (variável MP_PUBLIC_KEY no Render), para trocar teste/produção sem mexer no código. */
++async function chavePublicaMP() {
++    if (mpChave) return mpChave;
++    try { const r = await fetch(`${FUNCTIONS_BASE}/config/mp`, { credentials: "omit" }); if (r.ok) mpChave = (await r.json()).publicKey || ""; } catch { /* sem rede: cai no erro abaixo */ }
++    return mpChave;
++}
+ async function tokenDoCartao(c) {
+-    if (!MP_PUBLIC_KEY) throw Object.assign(new Error("O cadastro de cartão ainda não foi habilitado (falta MP_PUBLIC_KEY em config.js)."), { code: "sem-public-key" });
++    const MP_PUBLIC_KEY = await chavePublicaMP();
++    if (!MP_PUBLIC_KEY) throw Object.assign(new Error("O cadastro de cartão ainda não foi habilitado (falta MP_PUBLIC_KEY no Render)."), { code: "sem-public-key" });
+     if (!window.MercadoPago) await new Promise((ok2, err2) => { const sc = document.createElement("script"); sc.src = "https://sdk.mercadopago.com/js/v2"; sc.onload = ok2; sc.onerror = () => err2(Object.assign(new Error("Não foi possível carregar o Mercado Pago."), { code: "sdk" })); document.head.appendChild(sc); });
+     mpSdk = mpSdk || new window.MercadoPago(MP_PUBLIC_KEY, { locale: "pt-BR" });
+     const doc = soDigitos(perfil.documento || "");
+diff -ruN -x node_modules orig/server/rotas/mercadopago.js p/personow-main/server/rotas/mercadopago.js
+--- orig/server/rotas/mercadopago.js	1970-01-01 00:00:00.000000000 +0000
++++ p/personow-main/server/rotas/mercadopago.js	2026-12-08 03:38:11.918827684 +0000
+@@ -0,0 +1,33 @@
++// Mercado Pago: chave pública para o navegador e diagnóstico real da credencial (painel admin).
++// As credenciais vêm SÓ das variáveis de ambiente do Render (MP_ACCESS_TOKEN, MP_PUBLIC_KEY, MP_WEBHOOK_SECRET).
++module.exports = (app, x) => {
++  const { auth, envelope, limitar, mp, MP_ACCESS_TOKEN, MP_PUBLIC_KEY, MP_WEBHOOK_SECRET, APP_URL, urlPublicaHttps, getBaseUrl } = x;
++  const modo = (v) => (/^TEST-/.test(v) ? "teste" : /^APP_USR-/.test(v) ? "app_usr" : v ? "desconhecido" : "ausente");
++
++  /** Público: a Public Key é feita para ficar no navegador (tokeniza o cartão). Nada secreto aqui. */
++  app.get("/config/mp", limitar({ janelaMs: 60_000, max: 60, nome: "config-mp" }), (req, res) => {
++    res.json({ publicKey: MP_PUBLIC_KEY || "" });
++  });
++
++  /**
++   * Admin: testa a credencial DE VERDADE (GET /users/me com o Access Token) e confere as demais variáveis.
++   * A conciliação sozinha não prova nada quando ainda não há pagamentos: ela nem chega a chamar o Mercado Pago.
++   */
++  app.get("/admin/mp/status", limitar({ janelaMs: 60_000, max: 10, nome: "mp-status", porUsuario: true }), auth.exigir("admin"), envelope(async (req, res) => {
++    const base = getBaseUrl(req);
++    const r = {
++      accessToken: modo(MP_ACCESS_TOKEN), publicKey: modo(MP_PUBLIC_KEY), webhookSecret: !!MP_WEBHOOK_SECRET,
++      appUrlOk: urlPublicaHttps(APP_URL), webhookUrl: urlPublicaHttps(base) ? `${base}/webhookMP` : null,
++      parCoerente: !MP_PUBLIC_KEY || !MP_ACCESS_TOKEN || modo(MP_PUBLIC_KEY) === modo(MP_ACCESS_TOKEN),
++      conta: null, erro: null
++    };
++    try {
++      const me = await mp("/users/me");
++      const tags = Array.isArray(me.tags) ? me.tags : [];
++      r.conta = { id: me.id, site: me.site_id, usuarioDeTeste: tags.includes("test_user") };
++    } catch (e) { r.erro = e.message; }
++    r.ok = !!r.conta && r.webhookSecret && r.appUrlOk && r.parCoerente && r.publicKey !== "ausente";
++    await auth.auditar(req, "admin.mp.status", "mercadopago", { ok: r.ok });
++    res.json(r);
++  }));
++};
+diff -ruN -x node_modules orig/server/rotas/pagamentos.js p/personow-main/server/rotas/pagamentos.js
+--- orig/server/rotas/pagamentos.js	2026-12-08 03:38:11.875234735 +0000
++++ p/personow-main/server/rotas/pagamentos.js	2026-12-08 03:38:11.928940565 +0000
+@@ -1,4 +1,4 @@
+-// Pagamentos: todo valor entra na conta Mercado Pago da PLATAFORMA; a divisão (R$ 150 personal / R$ 50 comissão)
++// Pagamentos: todo valor entra na conta Mercado Pago da PLATAFORMA; a divisão (padrão R$ 75 personal / R$ 25 comissão, editável em configuracoes/taxas)
+ // é lançada no ledger interno no mesmo instante em que o pagamento é confirmado (mesma transação).
+ const crypto = require("crypto");
+ 
+diff -ruN -x node_modules orig/server/server.js p/personow-main/server/server.js
+--- orig/server/server.js	2026-12-08 03:38:11.875307693 +0000
++++ p/personow-main/server/server.js	2026-12-08 03:38:11.915641901 +0000
+@@ -48,6 +48,12 @@
+ const PORT = process.env.PORT || 3000;
+ const MP_ACCESS_TOKEN = process.env.MP_ACCESS_TOKEN || "";      // conta da PLATAFORMA: todo pagamento entra aqui
+ const MP_WEBHOOK_SECRET = process.env.MP_WEBHOOK_SECRET || "";
++const MP_PUBLIC_KEY = (process.env.MP_PUBLIC_KEY || "").trim();   // chave PÚBLICA (vai para o navegador); o Access Token nunca sai do servidor
++// Formato: Access Token = APP_USR-<app>-<data>-<hash>-<usuário> (ou TEST-…); Public Key = APP_USR-<uuid> (ou TEST-…).
++const prefixoMP = (v) => (String(v).match(/^(APP_USR|TEST)-/) || [])[1] || "";
++if (MP_ACCESS_TOKEN && !prefixoMP(MP_ACCESS_TOKEN)) console.error("⚠️  MP_ACCESS_TOKEN não parece um Access Token do Mercado Pago (deve começar com APP_USR- ou TEST-).");
++if (MP_ACCESS_TOKEN && /^(APP_USR|TEST)-[0-9a-f]{8}-[0-9a-f]{4}-/i.test(MP_ACCESS_TOKEN)) console.error("⚠️  MP_ACCESS_TOKEN tem formato de PUBLIC KEY. Troque: o Access Token é o longo, que termina com o número da conta.");
++if (MP_PUBLIC_KEY && MP_ACCESS_TOKEN && prefixoMP(MP_PUBLIC_KEY) !== prefixoMP(MP_ACCESS_TOKEN)) console.error("⚠️  MP_PUBLIC_KEY e MP_ACCESS_TOKEN são de modos diferentes (teste × produção). Use o par da MESMA aplicação e do MESMO modo.");
+ const CRON_SECRET = process.env.CRON_SECRET || "";
+ if (C.PRODUCAO) {
+   const faltam = [["MP_ACCESS_TOKEN", MP_ACCESS_TOKEN], ["MP_WEBHOOK_SECRET", MP_WEBHOOK_SECRET], ["APP_URL", APP_URL]].filter(([, v]) => !v).map(([k]) => k);
+@@ -108,7 +114,7 @@
+ const reputacao = criarReputacao({ db, admin, FieldValue, Timestamp, auth, carteira, taxas });   // níveis, vidas, multas e banimento
+ const ctx = {
+   db, admin, express, FieldValue, Timestamp, S, C, V, G, Cripto, Falha, auth, perfisDasClaims: Seg.perfisDasClaims, PERFIS: Seg.PERFIS, limitar, carteira, treinamento, categorias, habilitacao, taxas, suporte, mp, ti, reputacao,
+-  envelope: Seg.envelope, MODO_TESTE, MP_ACCESS_TOKEN, MP_WEBHOOK_SECRET, CRON_SECRET, APP_URL, getBaseUrl, urlPublicaHttps,
++  envelope: Seg.envelope, MODO_TESTE, MP_ACCESS_TOKEN, MP_WEBHOOK_SECRET, MP_PUBLIC_KEY, CRON_SECRET, APP_URL, getBaseUrl, urlPublicaHttps,
+   __reset: () => { limitador._baldes.clear(); ti.limparCaches(); },   // uso exclusivo dos testes
+   hojeSP: V.hojeSP, reais: (c) => Number((c / 100).toFixed(2)),
+   visaoAluno: (sp) => ({ valor: sp.valor, taxaFixa: sp.taxaFixa, total: sp.total, ...(sp.bonus ? { bonus: sp.bonus } : {}) })
+@@ -126,11 +132,11 @@
+ app.use((req, res, next) => (req.path === "/checkout" ? next() : jsonPadrao(req, res, next)));   // /checkout tem parser próprio (foto do local da aula)
+ app.use(Seg.protecaoCsrf(permitidas, { isentas: ["/webhookMP"] }));
+ app.use(limitar({ janelaMs: 60_000, max: 240, nome: "global" }));
+-app.use(/^\/(saude|cadastro|perfil|habilitacao|habilitacoes|treinamento|criar|aceitar|cancelar|desistir|avaliar|cartao|confirmar|webhook|carteira|aluno|admin|interno|aviso|teste|suporte|push|config\/taxas|ti\/|chamados|presenca|nota\/|checkin|checkout|reportar|auditar|execucao|reputacao|personal\/|personais\/|parceiros|b2b)/, Seg.semCache);
++app.use(/^\/(saude|cadastro|perfil|habilitacao|habilitacoes|treinamento|criar|aceitar|cancelar|desistir|avaliar|cartao|confirmar|webhook|carteira|aluno|admin|interno|aviso|teste|suporte|push|config\/taxas|config\/mp|ti\/|chamados|presenca|nota\/|checkin|checkout|reportar|auditar|execucao|reputacao|personal\/|personais\/|parceiros|b2b)/, Seg.semCache);
+ 
+ app.get("/saude", (req, res) => res.json({ ok: true }));
+ 
+-for (const rota of ["conta", "treinamento", "categorias", "aulas", "pagamentos", "nota", "carteira", "taxas", "admin", "suporte", "ti", "execucao", "relampago", "mapa", "reputacao", "b2b", "teste"]) require(`./rotas/${rota}`)(app, ctx);
++for (const rota of ["conta", "treinamento", "categorias", "aulas", "pagamentos", "nota", "carteira", "taxas", "admin", "suporte", "ti", "execucao", "relampago", "mapa", "reputacao", "b2b", "mercadopago", "teste"]) require(`./rotas/${rota}`)(app, ctx);
+ 
+ 
+ // ---------- Site estático (somente extensões permitidas; nada de código do servidor, regras ou segredos) ----------
