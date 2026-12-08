@@ -680,7 +680,7 @@ function alertas() {
 const htmlAlerta = (x) => `<div class="ax-alert ${x.n}"><span>${x.n === "e" ? "⛔" : x.n === "w" ? "⚠️" : "ℹ️"}</span><div><strong>${esc(x.t)}</strong><br><span class="ax-sm ax-mut">${esc(x.d)}</span></div></div>`;
 function renderAlertas() { const a = alertas(); $("a-lista").innerHTML = a.length ? a.slice(0, 60).map(htmlAlerta).join("") + (a.length > 60 ? `<p class="ax-xs ax-mut">+ ${a.length - 60} alerta(s) não exibidos.</p>` : "") : '<p class="ax-mut ax-sm">Nenhum alerta no momento.</p>'; }
 $("a-conc").addEventListener("click", seguro(async () => { const r = await conciliar(false); renderAlertas(); toast(r.ok ? "Conciliação sem divergências." : "Há divergências financeiras.", r.ok ? "ok" : "err"); }));
-const ROT = { "admin.exportar": "Exportou relatório", "admin.personal.ver_ficha": "Abriu ficha de cadastro", "admin.personal.status": "Mudou status de cadastro", "admin.sessoes.revogar": "Derrubou sessões", "admin.treinamento.criar": "Criou módulo de treinamento", "admin.treinamento.editar": "Editou módulo de treinamento", "admin.pagamento.estornar": "Estornou pagamento", "admin.saques.listar_com_pix": "Consultou saques (com Pix)", "admin.saque.pagar": "Pagou saque", "admin.saque.rejeitar": "Rejeitou saque", "admin.conciliacao": "Rodou conciliação", "admin.liberar_saldos": "Liberou saldos", "admin.aviso.salvar": "Salvou aviso global", "carteira.saque.solicitar": "Personal pediu saque", "perfil.pix.alterar": "Personal trocou chave Pix", "perfil.privado.atualizar": "Personal atualizou dados", "admin.suporte.ver_perfil": "Abriu perfil no atendimento", "admin.suporte.responder": "Respondeu no suporte", "admin.recado.enviar": "Enviou recado" };
+const ROT = { "admin.exportar": "Exportou relatório", "admin.personal.ver_ficha": "Abriu ficha de cadastro", "admin.personal.status": "Mudou status de cadastro", "admin.sessoes.revogar": "Derrubou sessões", "admin.treinamento.criar": "Criou módulo de treinamento", "admin.treinamento.editar": "Editou módulo de treinamento", "admin.pagamento.estornar": "Estornou pagamento", "admin.saques.listar_com_pix": "Consultou saques (com Pix)", "admin.saque.pagar": "Pagou saque", "admin.saque.rejeitar": "Rejeitou saque", "admin.conciliacao": "Rodou conciliação", "admin.mp.status": "Testou credencial do Mercado Pago", "admin.liberar_saldos": "Liberou saldos", "admin.aviso.salvar": "Salvou aviso global", "carteira.saque.solicitar": "Personal pediu saque", "perfil.pix.alterar": "Personal trocou chave Pix", "perfil.privado.atualizar": "Personal atualizou dados", "admin.suporte.ver_perfil": "Abriu perfil no atendimento", "admin.suporte.responder": "Respondeu no suporte", "admin.recado.enviar": "Enviou recado" };
 const catAud = (a = "") => (a.startsWith("admin.exportar") ? "exp" : /pagamento|saque|conciliacao|liberar|carteira/.test(a) ? "fin" : a.startsWith("admin.treinamento") ? "trei" : a.startsWith("admin.aviso") ? "cfg" : /personal|sessoes|perfil/.test(a) ? "cad" : "");
 const detalhes = (d) => { const t = Object.entries(d || {}).map(([k, v]) => `${k}: ${typeof v === "object" ? JSON.stringify(v) : v}`).join(" · "); return t.length > 140 ? t.slice(0, 140) + "…" : t; };
 const listaAud = () => { const q = $("a-busca").value.trim().toLowerCase(), c = S.catAud || ""; return S.aud.filter((a) => (!c || catAud(a.acao) === c) && buscaOk([a.acao, ROT[a.acao], a.alvo, a.uid, a.papel, a.ip], q)); };
@@ -825,10 +825,16 @@ $("tx-salvar").addEventListener("click", seguro(async () => {
 
 const dl = (pares) => pares.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join("");
 function carregarConfig() {
-    $("c-integ").innerHTML = dl([["Mercado Pago", "MP_ACCESS_TOKEN · MP_WEBHOOK_SECRET"], ["Firebase Admin", "FIREBASE_SERVICE_ACCOUNT"], ["Criptografia de dados", "chaves de gerar-chaves.js"], ["Cron de liberação", "CRON_SECRET → POST /interno/liberar"]]);
+    $("c-integ").innerHTML = dl([["Mercado Pago", "MP_ACCESS_TOKEN · MP_PUBLIC_KEY · MP_WEBHOOK_SECRET"], ["Firebase Admin", "FIREBASE_SERVICE_ACCOUNT"], ["Criptografia de dados", "chaves de gerar-chaves.js"], ["Cron de liberação", "CRON_SECRET → POST /interno/liberar"]]);
     return Promise.all([carregarTaxas(), carregarAviso()]);
 }
-$("c-testar-mp").addEventListener("click", seguro(async () => { const r = await conciliar(true); toast(r.ok ? "Mercado Pago respondeu e tudo confere." : "Conciliação com divergências — veja Financeiro.", r.ok ? "ok" : "err"); }));
+$("c-testar-mp").addEventListener("click", seguro(async () => {
+    const s = await consultar("admin/mp/status");
+    const falta = [!s.conta && `Access Token recusado (${s.erro || "sem resposta"})`, s.publicKey === "ausente" && "MP_PUBLIC_KEY ausente", !s.parCoerente && "Public Key e Access Token de modos diferentes", !s.webhookSecret && "MP_WEBHOOK_SECRET ausente", !s.appUrlOk && "APP_URL inválida"].filter(Boolean);
+    if (falta.length) return toast(`Mercado Pago: ${falta.join(" · ")}`, "err");
+    const r = await conciliar(true);
+    toast(r.ok ? `Credencial OK (conta ${s.conta.id}${s.conta.usuarioDeTeste ? ", usuário de teste" : ""}) e conciliação sem divergências.` : "Credencial OK, mas a conciliação tem divergências — veja Financeiro.", r.ok ? "ok" : "err");
+}));
 async function carregarAviso() {
     const a = await consultar("admin/aviso");
     $("c-av-txt").value = a.texto || ""; $("c-av-nivel").value = a.nivel || "info"; $("c-av-on").checked = !!a.ativo;
