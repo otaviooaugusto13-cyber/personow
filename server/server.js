@@ -48,6 +48,12 @@ const APP_URL = (process.env.APP_URL || "").replace(/\/$/, "");
 const PORT = process.env.PORT || 3000;
 const MP_ACCESS_TOKEN = process.env.MP_ACCESS_TOKEN || "";      // conta da PLATAFORMA: todo pagamento entra aqui
 const MP_WEBHOOK_SECRET = process.env.MP_WEBHOOK_SECRET || "";
+const MP_PUBLIC_KEY = (process.env.MP_PUBLIC_KEY || "").trim();   // chave PÚBLICA (vai para o navegador); o Access Token nunca sai do servidor
+// Formato: Access Token = APP_USR-<app>-<data>-<hash>-<usuário> (ou TEST-…); Public Key = APP_USR-<uuid> (ou TEST-…).
+const prefixoMP = (v) => (String(v).match(/^(APP_USR|TEST)-/) || [])[1] || "";
+if (MP_ACCESS_TOKEN && !prefixoMP(MP_ACCESS_TOKEN)) console.error("⚠️  MP_ACCESS_TOKEN não parece um Access Token do Mercado Pago (deve começar com APP_USR- ou TEST-).");
+if (MP_ACCESS_TOKEN && /^(APP_USR|TEST)-[0-9a-f]{8}-[0-9a-f]{4}-/i.test(MP_ACCESS_TOKEN)) console.error("⚠️  MP_ACCESS_TOKEN tem formato de PUBLIC KEY. Troque: o Access Token é o longo, que termina com o número da conta.");
+if (MP_PUBLIC_KEY && MP_ACCESS_TOKEN && prefixoMP(MP_PUBLIC_KEY) !== prefixoMP(MP_ACCESS_TOKEN)) console.error("⚠️  MP_PUBLIC_KEY e MP_ACCESS_TOKEN são de modos diferentes (teste × produção). Use o par da MESMA aplicação e do MESMO modo.");
 const CRON_SECRET = process.env.CRON_SECRET || "";
 if (C.PRODUCAO) {
   const faltam = [["MP_ACCESS_TOKEN", MP_ACCESS_TOKEN], ["MP_WEBHOOK_SECRET", MP_WEBHOOK_SECRET], ["APP_URL", APP_URL]].filter(([, v]) => !v).map(([k]) => k);
@@ -108,7 +114,7 @@ const ti = criarTI({ db, admin, FieldValue, Timestamp, V, auth });   // módulo 
 const reputacao = criarReputacao({ db, admin, FieldValue, Timestamp, auth, carteira, taxas });   // níveis, vidas, multas e banimento
 const ctx = {
   db, admin, express, FieldValue, Timestamp, S, C, V, G, Cripto, Falha, auth, perfisDasClaims: Seg.perfisDasClaims, PERFIS: Seg.PERFIS, limitar, carteira, treinamento, categorias, habilitacao, taxas, suporte, mp, ti, reputacao,
-  envelope: Seg.envelope, MODO_TESTE, MP_ACCESS_TOKEN, MP_WEBHOOK_SECRET, CRON_SECRET, APP_URL, getBaseUrl, urlPublicaHttps,
+  envelope: Seg.envelope, MODO_TESTE, MP_ACCESS_TOKEN, MP_WEBHOOK_SECRET, MP_PUBLIC_KEY, CRON_SECRET, APP_URL, getBaseUrl, urlPublicaHttps,
   __reset: () => { limitador._baldes.clear(); ti.limparCaches(); },   // uso exclusivo dos testes
   hojeSP: V.hojeSP, reais: (c) => Number((c / 100).toFixed(2)),
   visaoAluno: (sp) => ({ valor: sp.valor, taxaFixa: sp.taxaFixa, total: sp.total, ...(sp.bonus ? { bonus: sp.bonus } : {}) })
@@ -126,11 +132,11 @@ const jsonPadrao = express.json({ limit: C.BODY_LIMITE });
 app.use((req, res, next) => (req.path === "/checkout" ? next() : jsonPadrao(req, res, next)));   // /checkout tem parser próprio (foto do local da aula)
 app.use(Seg.protecaoCsrf(permitidas, { isentas: ["/webhookMP"] }));
 app.use(limitar({ janelaMs: 60_000, max: 240, nome: "global" }));
-app.use(/^\/(saude|cadastro|perfil|habilitacao|habilitacoes|treinamento|criar|aceitar|cancelar|desistir|avaliar|cartao|confirmar|webhook|carteira|aluno|admin|interno|aviso|teste|suporte|push|config\/taxas|ti\/|chamados|presenca|nota\/|checkin|checkout|reportar|auditar|execucao|reputacao|personal\/|personais\/|parceiros|b2b)/, Seg.semCache);
+app.use(/^\/(saude|cadastro|perfil|habilitacao|habilitacoes|treinamento|criar|aceitar|cancelar|desistir|avaliar|cartao|confirmar|webhook|carteira|aluno|admin|interno|aviso|teste|suporte|push|config\/taxas|config\/mp|ti\/|chamados|presenca|nota\/|checkin|checkout|reportar|auditar|execucao|reputacao|personal\/|personais\/|parceiros|b2b)/, Seg.semCache);
 
 app.get("/saude", (req, res) => res.json({ ok: true }));
 
-for (const rota of ["conta", "treinamento", "categorias", "aulas", "pagamentos", "nota", "carteira", "taxas", "admin", "suporte", "ti", "execucao", "relampago", "mapa", "reputacao", "b2b", "teste"]) require(`./rotas/${rota}`)(app, ctx);
+for (const rota of ["conta", "treinamento", "categorias", "aulas", "pagamentos", "nota", "carteira", "taxas", "admin", "suporte", "ti", "execucao", "relampago", "mapa", "reputacao", "b2b", "mercadopago", "teste"]) require(`./rotas/${rota}`)(app, ctx);
 
 
 // ---------- Site estático (somente extensões permitidas; nada de código do servidor, regras ou segredos) ----------
